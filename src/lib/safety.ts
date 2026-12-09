@@ -21,13 +21,13 @@ const PATTERNS: [Redaction["kind"], RegExp][] = [
   // lot and batch numbers are kept: a product-quality complaint needs them
   [
     "phone",
-    /(?<![\w+])(?<!\b(?:[Ll]ot|LOT|[Bb]atch|BATCH|[Ee]xp|EXP)\.?[\s:#-]*)(?:\+\d{1,3}[\s-]?)?(?:\(?\d{2,4}\)?[\s-]?)\d{3}[\s-]?\d{3,4}\b/g,
+    /(?<![\w+])(?<!\b(?:[Ll]ot|LOT|[Bb]atch|BATCH|[Ee]xp|EXP)\.?(?:\s*(?:[Nn]o|NO|[Nn]umber|NUMBER)\.?)?[\s:#-]*)(?:\+\d{1,3}[\s-]?)?(?:\(?\d{2,4}\)?[\s-]?)\d{3}[\s-]?\d{3,4}\b/g,
   ],
   ["id_number", /\b(?:MRN|patient id|SSN|AMKA)[:#\s]*[\w-]{4,}/gi],
   // names are hard to find reliably; these cover the explicit forms (titles, "my name is", sign-offs)
   [
     "name",
-    /\b(?:(?:Mr|Mrs|Ms|Miss|Dr|Prof)\.?\s+[A-Z][a-z]+(?:[\s-][A-Z][a-z]+)?|(?<=\b(?:[Mm]y name is|I'm|I am)\s+)[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?|(?<=\b(?:[Rr]egards|[Tt]hanks|[Ss]incerely),?\s*\n\s*)[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)/g,
+    /\b(?:(?:Mr|Mrs|Ms|Miss|Dr|Prof)\.?\s+[A-Z][a-z]+(?:[\s-][A-Z][a-z]+)?|(?<=\b[Mm]y name is\s+)[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?|(?<=\b(?:I'm|I am)\s+)(?!(?:Pregnant|Type|Allergic|Diabetic|Asthmatic|Epileptic|Breastfeeding|Nursing|Not|Sure|Unsure|Worried|Concerned|Currently|Taking|On|Off|Writing|Calling|Asking|Here|Now|Still|Also|A|An|The)\b)[A-Z][a-z]+\s+(?!(?:Pregnant|Diabetic|Allergic|Sure|Whether)\b)[A-Z][a-z]+|(?<=\b(?:[Rr]egards|[Tt]hanks|[Ss]incerely),?\s*\n\s*)[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)/g,
   ],
 ];
 

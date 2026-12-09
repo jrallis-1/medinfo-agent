@@ -151,3 +151,22 @@ describe("audit round 2", () => {
     expect(AE_TERMS.test("the website is not working")).toBe(false);
   });
 });
+
+describe("audit round 3: names must not swallow clinical facts", () => {
+  it.each([
+    ["I am Pregnant and on metformin", "Pregnant"],
+    ["I'm Not Sure Whether to stop", "Not Sure"],
+    ["I am Type 2 diabetic", "Type 2"],
+    ["I'm Allergic to penicillin", "Allergic"],
+  ])("keeps '%s'", (text, kept) => {
+    expect(redact(text).text).toContain(kept);
+  });
+
+  it("still redacts a first and last name after I'm / I am", () => {
+    expect(redact("I'm Maria Kostas, a pharmacist").text).toBe("I'm [NAME REMOVED], a pharmacist");
+  });
+
+  it("keeps batch numbers written as 'batch no.'", () => {
+    expect(redact("batch no. 12345678 looks odd").text).toContain("12345678");
+  });
+});
