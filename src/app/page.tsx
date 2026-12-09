@@ -82,6 +82,11 @@ function md(text: string) {
 }
 
 async function readStream(res: Response, onEvent: (e: CaseEvent) => void) {
+  if (!res.ok && !/json/.test(res.headers.get("content-type") ?? "")) {
+    // the edge security check expired: a fresh page load passes it again
+    setTimeout(() => location.reload(), 1500);
+    throw new Error("Your session check expired. Reloading the page...");
+  }
   if (!res.ok) {
     const body = (await res.json().catch(() => ({}))) as { error?: string };
     throw new Error(body.error ?? `HTTP ${res.status}`);
@@ -117,6 +122,51 @@ const authHeaders = (json = false): HeadersInit => ({
 const fmtDateTime = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
 const fmtTime = (iso: string) => `${iso.slice(11, 19)} UTC`;
 
+declare global {
+  interface Window {
+    turnstile?: {
+      render: (el: HTMLElement, opts: Record<string, unknown>) => string;
+      reset: (id: string) => void;
+    };
+    __tsLoad?: () => void;
+  }
+}
+
+/** Renders an "interaction-only" Turnstile widget once; take() hands out one fresh token per request. */
+function useTurnstile(siteKey: string | null) {
+  const box = useRef<HTMLDivElement>(null);
+  const token = useRef<string | null>(null);
+  const widget = useRef<string | null>(null);
+  useEffect(() => {
+    if (!siteKey || widget.current) return;
+    window.__tsLoad = () => {
+      if (!box.current || !window.turnstile) return;
+      widget.current = window.turnstile.render(box.current, {
+        sitekey: siteKey,
+        appearance: "interaction-only",
+        callback: (t: string) => {
+          token.current = t;
+        },
+        "expired-callback": () => {
+          token.current = null;
+        },
+      });
+    };
+    const s = document.createElement("script");
+    s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?onload=__tsLoad&render=explicit";
+    s.async = true;
+    document.head.appendChild(s);
+  }, [siteKey]);
+  const take = (): Record<string, string> => {
+    if (!siteKey) return {};
+    const t = token.current;
+    token.current = null;
+    if (widget.current && window.turnstile) window.turnstile.reset(widget.current);
+    return t ? { "cf-turnstile-response": t } : {};
+  };
+  return { box, take };
+}
+
 export default function Page() {
   const mainRef = useRef<HTMLElement>(null);
   const toResult = () => {
@@ -129,6 +179,8 @@ export default function Page() {
   const [view, setView] = useState<View>(emptyView);
   const [cases, setCases] = useState<CaseSummary[]>([]);
   const [enabled, setEnabled] = useState(true);
+  const [tsKey, setTsKey] = useState<string | null>(null);
+  const human = useTurnstile(tsKey);
   const [editing, setEditing] = useState<string | null>(null);
   const [note, setNote] = useState("");
 
@@ -139,6 +191,7 @@ export default function Page() {
     if (r) {
       setCases(r.cases);
       setEnabled(r.enabled);
+      setTsKey(r.turnstileSiteKey ?? null);
     }
   }, []);
   useEffect(() => {
@@ -175,7 +228,7 @@ export default function Page() {
       toResult();
       const res = await fetch("/api/cases", {
         method: "POST",
-        headers: authHeaders(true),
+        headers: { ...authHeaders(true), ...human.take() },
         body: JSON.stringify({ inquiry: text }),
       });
       await readStream(res, apply);
@@ -275,6 +328,7 @@ export default function Page() {
                 Run
               </button>
               {!enabled && <span className="muted">The agent is not configured on this server.</span>}
+              <div ref={human.box} />
             </div>
             <div className="samples">
               {SAMPLES.map((x) => (
