@@ -82,8 +82,8 @@ function md(text: string) {
 }
 
 async function readStream(res: Response, onEvent: (e: CaseEvent) => void) {
-  if (!res.ok && !/json/.test(res.headers.get("content-type") ?? "")) {
-    // the edge security check expired: a fresh page load passes it again
+  if (res.status === 403 && res.headers.get("cf-mitigated") === "challenge") {
+    // the edge security check expired: a fresh page load passes it again (the inquiry is kept)
     setTimeout(() => location.reload(), 1500);
     throw new Error("Your session check expired. Reloading the page...");
   }
@@ -197,6 +197,14 @@ export default function Page() {
   useEffect(() => {
     void refreshCases(true);
   }, [refreshCases]);
+  useEffect(() => {
+    // restore an inquiry interrupted by an expired edge challenge
+    const pending = sessionStorage.getItem("pending-inquiry");
+    if (pending) {
+      sessionStorage.removeItem("pending-inquiry");
+      setInquiry(pending);
+    }
+  }, []);
 
   const apply = useCallback((e: CaseEvent) => {
     setView((v) => {
@@ -226,12 +234,14 @@ export default function Page() {
     setView({ ...emptyView(), running: true });
     try {
       toResult();
+      sessionStorage.setItem("pending-inquiry", text);
       const res = await fetch("/api/cases", {
         method: "POST",
         headers: { ...authHeaders(true), ...human.take() },
         body: JSON.stringify({ inquiry: text }),
       });
       await readStream(res, apply);
+      sessionStorage.removeItem("pending-inquiry");
     } catch (err) {
       setView((v) => ({ ...v, error: (err as Error).message }));
     }
