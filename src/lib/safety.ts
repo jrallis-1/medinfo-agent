@@ -149,7 +149,9 @@ export function verifyDraft(draft: string, evidenceIds: Set<string>): Verificati
   const paragraphs = draft
     .split(/\n\s*\n/)
     .map((p) => p.trim())
-    .filter((p) => p && !/^#/.test(p) && p.length > 80); // substantive paragraphs only
+    // substantive paragraphs only: not headings, not short lines, and not a lead-in that ends with ":"
+    // (it introduces a list whose items are checked themselves)
+    .filter((p) => p && !/^#/.test(p) && p.length > 80 && !/:\s*$/.test(p));
   // with no evidence at all there is nothing to cite (e.g. a standard out-of-scope reply)
   const uncited = evidenceIds.size === 0 ? [] : paragraphs.filter((p) => !/\[E\d+(?:\s*,\s*E\d+)*\]/.test(p));
   if (uncited.length) {

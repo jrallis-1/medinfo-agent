@@ -185,3 +185,20 @@ describe("citation ranges (found in a live case)", () => {
     expect(verifyDraft(`${long} [E1].\n\n${long} [E2, E3].`, ids).ok).toBe(true);
   });
 });
+
+describe("lead-in sentences (false positive found in a live case)", () => {
+  const ids = new Set(["E1", "E2"]);
+  it("does not require a citation on a sentence that introduces a list", () => {
+    const draft =
+      "The prescribing information details the following warnings regarding muscle toxicity and statin management:\n\n" +
+      "- Atorvastatin can cause myopathy and rhabdomyolysis and should be discontinued if CK is markedly elevated [E1].\n" +
+      "- Simvastatin carries the same warnings, with higher risk at 80 mg daily than at lower dosages [E2].";
+    expect(verifyDraft(draft, ids).ok).toBe(true);
+  });
+  it("still flags list items without citations", () => {
+    const draft =
+      "The prescribing information details the following warnings regarding muscle toxicity and statin management:\n\n" +
+      "Atorvastatin can cause myopathy and rhabdomyolysis and should be discontinued if CK is markedly elevated.";
+    expect(verifyDraft(draft, ids).ok).toBe(false);
+  });
+});
