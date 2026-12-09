@@ -4,6 +4,8 @@
  * (Single instance by design; a multi-instance deployment would use the Postgres checkpointer.)
  */
 
+import { type AppEvent, type EventSink, safeSink } from "./events";
+import { PgEventSink } from "./events-pg";
 import { GeminiLlm, type Llm } from "./gemini";
 import { buildGraph, type CaseGraph, type CaseState, Command, type ReviewDecision, type StepEvent } from "./graph";
 import { RateLimiter } from "./ratelimit";
@@ -35,6 +37,8 @@ interface Runtime {
   limiter: RateLimiter;
   trustProxy: boolean;
   enabled: boolean;
+  /** usage analytics (no-op when ANALYTICS_DATABASE_URL is unset) */
+  events: EventSink;
 }
 
 const g = globalThis as unknown as { __medinfo?: Runtime };
@@ -46,6 +50,7 @@ export function configure(deps: { llm: Llm; tools: ResearchTools }, opts: Partia
     owners: new Map(),
     limiter: new RateLimiter({ perIp: 10, windowMs: 3_600_000, dailyCap: 100 }),
     trustProxy: false,
+    events: safeSink(undefined),
     enabled: true,
     ...opts,
   };
@@ -65,6 +70,7 @@ export function getRuntime(): Runtime {
     { llm, tools },
     {
       enabled: Boolean(env.GEMINI_API_KEY),
+      events: safeSink(env.ANALYTICS_DATABASE_URL ? new PgEventSink(env.ANALYTICS_DATABASE_URL, "medinfo") : undefined),
       trustProxy: env.TRUST_PROXY === "1",
       limiter: new RateLimiter({
         perIp: n("CASES_PER_IP_PER_HOUR", 10),
@@ -113,8 +119,10 @@ export async function* runCase(
   id: string,
   input: { inquiry: string; owner: string } | ReviewDecision,
   signal?: AbortSignal,
+  meta: Pick<AppEvent, "ip" | "country" | "referrer" | "userAgent"> = {},
 ): AsyncGenerator<CaseEvent> {
   const rt = getRuntime();
+  const started = Date.now();
   const config = {
     configurable: { thread_id: id },
     streamMode: ["updates", "custom"] as ("updates" | "custom")[],
@@ -149,12 +157,61 @@ export async function* runCase(
     const waiting = snapshot.next.includes("human_review");
     const summary = summarize(id, snapshot.values as CaseState, waiting, rt.cases.get(id));
     rt.cases.set(id, summary);
+    rt.events.record(caseEvent(id, input, snapshot.values as CaseState, Date.now() - started, meta));
     yield { type: "state", state: snapshot.values as CaseState, waiting, summary };
   } catch (err) {
     const prev = rt.cases.get(id);
     if (prev) rt.cases.set(id, { ...prev, status: "failed" });
-    yield { type: "error", message: err instanceof Error ? err.message : String(err) };
+    const message = err instanceof Error ? err.message : String(err);
+    rt.events.record({
+      action: "inquiry" in input ? "case" : "review",
+      detail: { id, error: message.slice(0, 200), aborted: signal?.aborted ?? false },
+      ms: Date.now() - started,
+      ok: false,
+      ...meta,
+    });
+    yield { type: "error", message };
   }
+}
+
+/** One analytics row per case run or review. The question is the REDACTED inquiry from the state. */
+function caseEvent(
+  id: string,
+  input: { inquiry: string } | ReviewDecision,
+  s: CaseState,
+  ms: number,
+  meta: Pick<AppEvent, "ip" | "country" | "referrer" | "userAgent">,
+): AppEvent {
+  if (!("inquiry" in input)) {
+    return {
+      action: "review",
+      detail: { id, decision: input.decision, edited: input.decision === "edit" },
+      ms,
+      ok: true,
+      ...meta,
+    };
+  }
+  return {
+    action: "case",
+    question: s.inquiry,
+    detail: {
+      id,
+      category: s.triage?.category,
+      requester: s.triage?.requester,
+      drugs: s.triage?.drugs,
+      ae: Boolean(s.ae),
+      serious: s.ae?.serious ?? false,
+      tools: (s.steps ?? []).filter((x) => x.type === "tool_call").map((x) => x.name),
+      evidence: s.evidence?.length ?? 0,
+      checksOk: s.verification?.ok ?? null,
+      repairs: s.repairs ?? 0,
+      redacted: (s.redactions ?? []).map((r) => r.kind),
+      tokens: s.tokens ?? 0,
+    },
+    ms,
+    ok: s.verification?.ok ?? true,
+    ...meta,
+  };
 }
 
 export async function getCase(id: string, token: string): Promise<{ state: CaseState; waiting: boolean } | null> {

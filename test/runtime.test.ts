@@ -46,3 +46,25 @@ describe("runtime: privacy and isolation", () => {
     expect(await getCase("c1", owner)).not.toBeNull();
   });
 });
+
+describe("runtime: usage analytics", () => {
+  it("records one row per case with the REDACTED question and the outcome", async () => {
+    const rows: Record<string, unknown>[] = [];
+    configure(
+      { llm, tools: { declarations: DECLARATIONS, run: async () => ({ evidence: [], summary: "" }) } },
+      { events: { record: (e) => void rows.push(e as unknown as Record<string, unknown>) } },
+    );
+    const owner = "cccccccc-1111-2222-3333-444444444444";
+    for await (const _ of runCase("c2", { inquiry: "Call me on +30 694 123 4567 about a diet", owner }, undefined, {
+      ip: "203.0.113.7",
+      country: "GR",
+    })) {
+      // drain
+    }
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ action: "case", ip: "203.0.113.7", country: "GR" });
+    expect(String(rows[0]!.question)).not.toContain("694");
+    expect(String(rows[0]!.question)).toContain("[PHONE REMOVED]");
+    expect(rows[0]!.detail).toMatchObject({ category: "out_of_scope", ae: false });
+  });
+});

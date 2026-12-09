@@ -1,3 +1,4 @@
+import { requestMeta } from "@/lib/events";
 import type { ReviewDecision } from "@/lib/graph";
 import { getCase, isToken, ndjson, runCase } from "@/lib/runtime";
 
@@ -24,5 +25,5 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     note: body.note?.slice(0, 500),
     reviewer: "demo reviewer",
   };
-  return ndjson((signal) => runCase(id, decision, signal));
+  return ndjson((signal) => runCase(id, decision, signal, requestMeta(req.headers)));
 }

@@ -132,8 +132,8 @@ export default function Page() {
   const [editing, setEditing] = useState<string | null>(null);
   const [note, setNote] = useState("");
 
-  const refreshCases = useCallback(async () => {
-    const r = await fetch("/api/cases", { headers: authHeaders() })
+  const refreshCases = useCallback(async (visit = false) => {
+    const r = await fetch(visit ? "/api/cases?visit=1" : "/api/cases", { headers: authHeaders() })
       .then((x) => x.json())
       .catch(() => null);
     if (r) {
@@ -142,7 +142,7 @@ export default function Page() {
     }
   }, []);
   useEffect(() => {
-    void refreshCases();
+    void refreshCases(true);
   }, [refreshCases]);
 
   const apply = useCallback((e: CaseEvent) => {

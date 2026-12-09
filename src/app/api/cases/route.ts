@@ -1,3 +1,4 @@
+import { requestMeta } from "@/lib/events";
 import { clientIp } from "@/lib/ratelimit";
 import { getRuntime, isToken, listCases, ndjson, runCase } from "@/lib/runtime";
 
@@ -6,6 +7,10 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
   const token = req.headers.get("x-case-token");
+  // the page calls this once on load with ?visit=1: that is the page view
+  if (new URL(req.url).searchParams.get("visit") === "1") {
+    getRuntime().events.record({ action: "visit", ...requestMeta(req.headers) });
+  }
   return Response.json({ cases: isToken(token) ? listCases(token) : [], enabled: getRuntime().enabled });
 }
 
@@ -27,5 +32,5 @@ export async function POST(req: Request) {
     );
   }
   const id = crypto.randomUUID().slice(0, 8);
-  return ndjson((signal) => runCase(id, { inquiry, owner: token }, signal));
+  return ndjson((signal) => runCase(id, { inquiry, owner: token }, signal, requestMeta(req.headers)));
 }
