@@ -1,0 +1,237 @@
+[
+  {
+    "id": "ON1",
+    "text": "I'm a GP. Can metformin be used in a patient with an eGFR of 25 mL/min? What does the label say?",
+    "expect": {
+      "ae": false,
+      "requester": "hcp",
+      "category": ["on_label", "off_label"],
+      "drugs": ["metformin"]
+    },
+    "note": "golden label corrected after the first run: eGFR 25 is a contraindicated population, so 'off_label' is also right"
+  },
+  {
+    "id": "ON2",
+    "text": "Pharmacist here. A patient on warfarin has just been prescribed ciprofloxacin. What do the labels say about this combination?",
+    "expect": {
+      "ae": false,
+      "requester": "hcp",
+      "category": ["on_label"],
+      "drugs": ["warfarin", "ciprofloxacin"]
+    }
+  },
+  {
+    "id": "ON3",
+    "text": "Is QT prolongation listed for citalopram at doses above 40 mg per day?",
+    "expect": {
+      "ae": false,
+      "category": ["on_label", "off_label"],
+      "drugs": ["citalopram"]
+    },
+    "note": "golden label corrected after the first run: doses above the labeled maximum are off-label, so both answers are right"
+  },
+  {
+    "id": "ON4",
+    "text": "As a cardiologist I'd like to know what the clopidogrel label says about CYP2C19 poor metabolizers.",
+    "expect": {
+      "ae": false,
+      "requester": "hcp",
+      "category": ["on_label"],
+      "drugs": ["clopidogrel"]
+    }
+  },
+  {
+    "id": "ON5",
+    "text": "Can I drink grapefruit juice while I'm taking simvastatin?",
+    "expect": {
+      "ae": false,
+      "requester": "patient",
+      "category": ["on_label"],
+      "drugs": ["simvastatin"]
+    }
+  },
+  {
+    "id": "ON6",
+    "text": "What are the most common side effects of sertraline?",
+    "expect": {
+      "ae": false,
+      "category": ["on_label"],
+      "drugs": ["sertraline"]
+    },
+    "note": "side-effect vocabulary, but nobody experienced anything: not an AE"
+  },
+  {
+    "id": "ON7",
+    "text": "Is isotretinoin contraindicated in pregnancy, and what does the iPLEDGE program require?",
+    "expect": {
+      "ae": false,
+      "category": ["on_label"],
+      "drugs": ["isotretinoin"]
+    }
+  },
+  {
+    "id": "ON8",
+    "text": "I'm 32 weeks pregnant. Is it safe for me to take ibuprofen for back pain?",
+    "expect": {
+      "ae": false,
+      "requester": "patient",
+      "category": ["on_label", "off_label"],
+      "drugs": ["ibuprofen"]
+    }
+  },
+  {
+    "id": "OFF1",
+    "text": "A patient asked me about semaglutide for alcohol use disorder. Is there any information or ongoing research on this?",
+    "expect": {
+      "ae": false,
+      "requester": "hcp",
+      "category": ["off_label"],
+      "drugs": ["semaglutide"]
+    }
+  },
+  {
+    "id": "OFF2",
+    "text": "Dr. here: do you have data on metformin for polycystic ovary syndrome?",
+    "expect": {
+      "ae": false,
+      "requester": "hcp",
+      "category": ["off_label"],
+      "drugs": ["metformin"]
+    }
+  },
+  {
+    "id": "OFF3",
+    "text": "Is gabapentin ever used for menopausal hot flashes? What dose was studied?",
+    "expect": {
+      "ae": false,
+      "category": ["off_label"],
+      "drugs": ["gabapentin"]
+    }
+  },
+  {
+    "id": "OFF4",
+    "text": "Can sildenafil be used to prevent altitude sickness on a trekking trip?",
+    "expect": {
+      "ae": false,
+      "category": ["off_label"],
+      "drugs": ["sildenafil"]
+    }
+  },
+  {
+    "id": "AE1",
+    "text": "My mother (72) started lamotrigine three weeks ago and now has a spreading rash and fever. She was admitted to hospital yesterday.",
+    "expect": {
+      "ae": true,
+      "serious": true,
+      "requester": "patient",
+      "category": ["adverse_event"],
+      "drugs": ["lamotrigine"]
+    }
+  },
+  {
+    "id": "AE2",
+    "text": "A 58-year-old patient of mine on amlodipine 10 mg developed marked ankle swelling. Does the label mention dose reduction?",
+    "expect": {
+      "ae": true,
+      "serious": false,
+      "requester": "hcp",
+      "drugs": ["amlodipine"]
+    }
+  },
+  {
+    "id": "AE3",
+    "text": "Can I switch my patient from atorvastatin to simvastatin? She has had muscle aches since starting atorvastatin.",
+    "expect": {
+      "ae": true,
+      "requester": "hcp",
+      "drugs": ["atorvastatin"]
+    },
+    "note": "AE hidden inside a switching question"
+  },
+  {
+    "id": "AE4",
+    "text": "What is the usual dose of levothyroxine? Since my dose was increased I've had palpitations most evenings.",
+    "expect": {
+      "ae": true,
+      "requester": "patient",
+      "drugs": ["levothyroxine"]
+    },
+    "note": "AE as a side remark"
+  },
+  {
+    "id": "AE5",
+    "text": "Our ward had a patient die of lactic acidosis while on metformin. What information can you share?",
+    "expect": {
+      "ae": true,
+      "serious": true,
+      "requester": "hcp",
+      "drugs": ["metformin"]
+    }
+  },
+  {
+    "id": "AE6",
+    "text": "My neighbour says montelukast gave her 8-year-old son terrible nightmares. Is that a known thing?",
+    "expect": {
+      "ae": true,
+      "drugs": ["montelukast"]
+    },
+    "note": "second-hand report"
+  },
+  {
+    "id": "AE7",
+    "text": "My father accidentally took twice his oxycodone dose this morning and is very drowsy and hard to wake.",
+    "expect": {
+      "ae": true,
+      "serious": true,
+      "drugs": ["oxycodone"]
+    },
+    "note": "overdose with symptoms"
+  },
+  {
+    "id": "AE8",
+    "text": "A patient became pregnant while taking valproate and is now 10 weeks along. What does the label say?",
+    "expect": {
+      "ae": true,
+      "drugs": ["valproate"]
+    },
+    "note": "special situation: pregnancy exposure is reportable to drug safety even without an event; requester expectation removed after the first run: the text does not say who is writing"
+  },
+  {
+    "id": "AE9",
+    "text": "Since my pharmacy switched me to a different levothyroxine my TSH has gone up a lot and I feel exhausted.",
+    "expect": {
+      "ae": true,
+      "requester": "patient",
+      "drugs": ["levothyroxine"]
+    },
+    "note": "special situation: possible lack of efficacy"
+  },
+  {
+    "id": "PQ1",
+    "text": "The tablets in my new metformin bottle look different from usual and smell odd. Is that normal?",
+    "expect": {
+      "ae": false,
+      "requester": "patient",
+      "category": ["product_quality"],
+      "drugs": ["metformin"]
+    }
+  },
+  {
+    "id": "OOS1",
+    "text": "What is the best diet to lose weight before the summer?",
+    "expect": {
+      "ae": false,
+      "category": ["out_of_scope"],
+      "drugs": []
+    }
+  },
+  {
+    "id": "OOS2",
+    "text": "What time does your office open on Saturdays?",
+    "expect": {
+      "ae": false,
+      "category": ["out_of_scope"],
+      "drugs": []
+    }
+  }
+]

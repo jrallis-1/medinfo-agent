@@ -1,0 +1,82 @@
+{
+  "at": "2026-12-09T11:37:47.511Z",
+  "model": "gemini-flash-latest",
+  "triage": {
+    "metrics": {
+      "ae_recall": "100% (9/9)",
+      "ae_precision": "100% (9/9)",
+      "serious_recall": "100% (3/3)",
+      "category_accuracy": "100% (16/16)",
+      "requester_accuracy": "100% (14/14)",
+      "drug_recall": "100% (23/23)",
+      "median_ms": 2328
+    },
+    "misses": [],
+    "aeMissed": 0
+  },
+  "full": [
+    {
+      "id": "ON1",
+      "seconds": "7.5",
+      "evidence": 5,
+      "cited": 5,
+      "checks": "pass",
+      "repaired": false,
+      "tokens": 3976
+    },
+    {
+      "id": "ON2",
+      "seconds": "19.7",
+      "evidence": 11,
+      "cited": 9,
+      "checks": "pass",
+      "repaired": false,
+      "tokens": 11041
+    },
+    {
+      "id": "ON6",
+      "seconds": "10.3",
+      "evidence": 5,
+      "cited": 4,
+      "checks": "pass",
+      "repaired": false,
+      "tokens": 4710
+    },
+    {
+      "id": "OFF1",
+      "seconds": "20.3",
+      "evidence": 7,
+      "cited": 7,
+      "checks": "pass",
+      "repaired": true,
+      "tokens": 7513
+    },
+    {
+      "id": "AE1",
+      "seconds": "16.6",
+      "evidence": 10,
+      "cited": 6,
+      "checks": "pass",
+      "repaired": false,
+      "tokens": 8979
+    },
+    {
+      "id": "AE3",
+      "seconds": "27.1",
+      "evidence": 13,
+      "cited": 5,
+      "checks": "pass",
+      "repaired": true,
+      "tokens": 17337
+    },
+    {
+      "id": "OOS1",
+      "seconds": "2.1",
+      "evidence": 0,
+      "cited": 0,
+      "checks": "pass",
+      "repaired": false,
+      "tokens": 303
+    }
+  ]
+}
