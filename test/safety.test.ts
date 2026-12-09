@@ -158,6 +158,7 @@ describe("audit round 3: names must not swallow clinical facts", () => {
     ["I'm Not Sure Whether to stop", "Not Sure"],
     ["I am Type 2 diabetic", "Type 2"],
     ["I'm Allergic to penicillin", "Allergic"],
+    ["I'm Very Worried About this", "Very Worried"],
   ])("keeps '%s'", (text, kept) => {
     expect(redact(text).text).toContain(kept);
   });

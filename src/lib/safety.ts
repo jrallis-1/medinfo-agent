@@ -27,7 +27,7 @@ const PATTERNS: [Redaction["kind"], RegExp][] = [
   // names are hard to find reliably; these cover the explicit forms (titles, "my name is", sign-offs)
   [
     "name",
-    /\b(?:(?:Mr|Mrs|Ms|Miss|Dr|Prof)\.?\s+[A-Z][a-z]+(?:[\s-][A-Z][a-z]+)?|(?<=\b[Mm]y name is\s+)[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?|(?<=\b(?:I'm|I am)\s+)(?!(?:Pregnant|Type|Allergic|Diabetic|Asthmatic|Epileptic|Breastfeeding|Nursing|Not|Sure|Unsure|Worried|Concerned|Currently|Taking|On|Off|Writing|Calling|Asking|Here|Now|Still|Also|A|An|The)\b)[A-Z][a-z]+\s+(?!(?:Pregnant|Diabetic|Allergic|Sure|Whether)\b)[A-Z][a-z]+|(?<=\b(?:[Rr]egards|[Tt]hanks|[Ss]incerely),?\s*\n\s*)[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)/g,
+    /\b(?:(?:Mr|Mrs|Ms|Miss|Dr|Prof)\.?\s+[A-Z][a-z]+(?:[\s-][A-Z][a-z]+)?|(?<=\b[Mm]y name is\s+)[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?|(?<=\b(?:I'm|I am)\s+)(?!(?:Pregnant|Type|Allergic|Diabetic|Asthmatic|Epileptic|Breastfeeding|Nursing|Not|Sure|Unsure|Worried|Concerned|Currently|Taking|On|Off|Writing|Calling|Asking|Here|Now|Still|Also|Very|Really|So|Quite|Just|A|An|The)\b)[A-Z][a-z]+\s+(?!(?:Pregnant|Diabetic|Allergic|Sure|Whether)\b)[A-Z][a-z]+|(?<=\b(?:[Rr]egards|[Tt]hanks|[Ss]incerely),?\s*\n\s*)[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)/g,
   ],
 ];
 
