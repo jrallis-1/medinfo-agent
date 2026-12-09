@@ -135,12 +135,23 @@ export function verifyDraft(draft: string, evidenceIds: Set<string>): Verificati
   const unknown = [...cited].filter((id) => !evidenceIds.has(id));
   if (unknown.length) problems.push(`Cites evidence that was never retrieved: ${unknown.join(", ")}`);
 
+  // anything in [E...] brackets that is not a plain list of ids, e.g. a range [E1–E17]: it would
+  // not be renumbered into the letter, and "everything from E1 to E17" supports no specific claim
+  const malformed = [...draft.matchAll(/\[E[^\]]*\]/g)]
+    .map((m) => m[0])
+    .filter((b) => !/^\[E\d+(?:\s*,\s*E\d+)*\]$/.test(b));
+  if (malformed.length) {
+    problems.push(
+      `Citation(s) not in the form [E1] or [E1, E3]: ${malformed.slice(0, 3).join(" ")}. Cite the specific excerpts that support each claim; no ranges.`,
+    );
+  }
+
   const paragraphs = draft
     .split(/\n\s*\n/)
     .map((p) => p.trim())
     .filter((p) => p && !/^#/.test(p) && p.length > 80); // substantive paragraphs only
   // with no evidence at all there is nothing to cite (e.g. a standard out-of-scope reply)
-  const uncited = evidenceIds.size === 0 ? [] : paragraphs.filter((p) => !/\[E\d+/.test(p));
+  const uncited = evidenceIds.size === 0 ? [] : paragraphs.filter((p) => !/\[E\d+(?:\s*,\s*E\d+)*\]/.test(p));
   if (uncited.length) {
     problems.push(
       `${uncited.length} substantive paragraph(s) without a citation, starting: "${uncited[0]!.slice(0, 70)}…"`,

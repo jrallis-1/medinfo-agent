@@ -94,3 +94,17 @@ describe("composeLetter: audit round 1", () => {
     expect(letter).not.toContain("example.com");
   });
 });
+
+describe("composeLetter: no internal ids reach the reader", () => {
+  it("drops citations the code could not renumber (e.g. ranges)", () => {
+    const letter = composeLetter({
+      triage,
+      draft: "Not addressed by the labels [E1–E17]. Myopathy is a warning [E2]. See also [E4–E8, E12].",
+      evidence: [ev("E2", "atorvastatin: warnings and cautions")],
+      ae: null,
+      verification: { ok: false, problems: ["x"], cited: ["E2"] },
+    });
+    expect(letter).not.toMatch(/\[E/);
+    expect(letter).toContain("Not addressed by the labels. Myopathy is a warning [1]. See also.");
+  });
+});

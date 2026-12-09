@@ -259,7 +259,8 @@ export function buildGraph(deps: GraphDeps, checkpointer = new MemorySaver()) {
         : "The reader is a healthcare professional: precise, clinical language.";
     const r = await deps.llm.generate({
       system: `You write the body of a Medical Information response letter.
-Use ONLY the evidence provided and cite it inline as [E1], [E2]. Every paragraph with facts needs a citation.
+Use ONLY the evidence provided and cite it inline as [E1] or [E1, E3]: the specific excerpts behind each claim,
+never ranges like [E1–E5]. Every paragraph with facts needs a citation.
 Be balanced and factual: state what the label says, including warnings. Do not give individual treatment advice
 (no "you should take/stop"), and do not write any "consult your clinician" paragraph: code adds that line.
 If the evidence does not answer the question, say so plainly. Answer only the question asked: leave out label

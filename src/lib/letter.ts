@@ -41,17 +41,20 @@ export function composeLetter(s: Pick<CaseState, "triage" | "draft" | "evidence"
     if (n < 0) n = refs.push({ title: e.title, url: e.url }) - 1;
     order.set(id, n + 1);
   }
-  const body = s.draft.replace(/\[(E\d+(?:\s*,\s*E\d+)*)\]/g, (_, group: string) => {
-    const nums = [
-      ...new Set(
-        group
-          .split(/\s*,\s*/)
-          .map((id) => order.get(id))
-          .filter((n): n is number => n !== undefined),
-      ),
-    ].sort((a, b) => a - b);
-    return nums.length ? `[${nums.join(", ")}]` : "";
-  });
+  const body = s.draft
+    .replace(/\[(E\d+(?:\s*,\s*E\d+)*)\]/g, (_, group: string) => {
+      const nums = [
+        ...new Set(
+          group
+            .split(/\s*,\s*/)
+            .map((id) => order.get(id))
+            .filter((n): n is number => n !== undefined),
+        ),
+      ].sort((a, b) => a - b);
+      return nums.length ? `[${nums.join(", ")}]` : "";
+    })
+    // an internal evidence id never reaches the reader, whatever form the model used
+    .replace(/\s*\[E[^\]]*\]/g, "");
 
   const parts: string[] = [t.requester === "hcp" ? "Dear Healthcare Professional," : "Dear Enquirer,"];
   // the restated question comes from the model, so it is quoted only if it passes the same checks

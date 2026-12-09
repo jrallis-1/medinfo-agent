@@ -171,3 +171,17 @@ describe("audit round 3: names must not swallow clinical facts", () => {
     expect(redact("batch no. 12345678 looks odd").text).toContain("12345678");
   });
 });
+
+describe("citation ranges (found in a live case)", () => {
+  const ids = new Set(["E1", "E2", "E3", "E4"]);
+  const long = "The provided prescribing information does not specifically address switching statins in this situation";
+  it("rejects ranges and other malformed citations", () => {
+    const v = verifyDraft(`${long} [E1–E4].\n\n${long} [E2, E3].`, ids);
+    expect(v.ok).toBe(false);
+    expect(v.problems.join(" ")).toMatch(/not in the form \[E1\].*\[E1–E4\]/);
+    expect(v.problems.join(" ")).toMatch(/without a citation/); // a range does not count as a citation
+  });
+  it("accepts single ids and lists", () => {
+    expect(verifyDraft(`${long} [E1].\n\n${long} [E2, E3].`, ids).ok).toBe(true);
+  });
+});
