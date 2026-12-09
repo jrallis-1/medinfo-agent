@@ -126,6 +126,9 @@ export interface Verification {
   cited: string[];
 }
 
+/** A one-sentence lead-in to a list ("The label lists:") needs no citation; a claim before it does. */
+const isLeadIn = (p: string) => /:\s*$/.test(p) && !/[.!?]\s+\S/.test(p);
+
 export function verifyDraft(draft: string, evidenceIds: Set<string>): Verification {
   const problems: string[] = [];
   const cited = new Set<string>();
@@ -137,7 +140,7 @@ export function verifyDraft(draft: string, evidenceIds: Set<string>): Verificati
 
   // anything in [E...] brackets that is not a plain list of ids, e.g. a range [E1–E17]: it would
   // not be renumbered into the letter, and "everything from E1 to E17" supports no specific claim
-  const malformed = [...draft.matchAll(/\[E[^\]]*\]/g)]
+  const malformed = [...draft.matchAll(/\[E\d[^\]]*\]/g)]
     .map((m) => m[0])
     .filter((b) => !/^\[E\d+(?:\s*,\s*E\d+)*\]$/.test(b));
   if (malformed.length) {
@@ -151,7 +154,7 @@ export function verifyDraft(draft: string, evidenceIds: Set<string>): Verificati
     .map((p) => p.trim())
     // substantive paragraphs only: not headings, not short lines, and not a lead-in that ends with ":"
     // (it introduces a list whose items are checked themselves)
-    .filter((p) => p && !/^#/.test(p) && p.length > 80 && !/:\s*$/.test(p));
+    .filter((p) => p && !/^#/.test(p) && p.length > 80 && !isLeadIn(p));
   // with no evidence at all there is nothing to cite (e.g. a standard out-of-scope reply)
   const uncited = evidenceIds.size === 0 ? [] : paragraphs.filter((p) => !/\[E\d+(?:\s*,\s*E\d+)*\]/.test(p));
   if (uncited.length) {

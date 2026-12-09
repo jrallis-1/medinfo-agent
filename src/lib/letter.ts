@@ -54,7 +54,7 @@ export function composeLetter(s: Pick<CaseState, "triage" | "draft" | "evidence"
       return nums.length ? `[${nums.join(", ")}]` : "";
     })
     // an internal evidence id never reaches the reader, whatever form the model used
-    .replace(/\s*\[E[^\]]*\]/g, "");
+    .replace(/\s*\[E\d[^\]]*\]/g, "");
 
   const parts: string[] = [t.requester === "hcp" ? "Dear Healthcare Professional," : "Dear Enquirer,"];
   // the restated question comes from the model, so it is quoted only if it passes the same checks

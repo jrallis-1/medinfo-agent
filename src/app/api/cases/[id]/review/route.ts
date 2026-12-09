@@ -1,6 +1,7 @@
 import { requestMeta } from "@/lib/events";
 import type { ReviewDecision } from "@/lib/graph";
-import { getCase, isToken, ndjson, runCase } from "@/lib/runtime";
+import { clientIp } from "@/lib/ratelimit";
+import { getCase, getRuntime, isToken, ndjson, runCase } from "@/lib/runtime";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,5 +26,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     note: body.note?.slice(0, 500),
     reviewer: "demo reviewer",
   };
-  return ndjson((signal) => runCase(id, decision, signal, requestMeta(req.headers)));
+  return ndjson((signal) =>
+    runCase(id, decision, signal, requestMeta(req.headers, clientIp(req.headers, getRuntime().trustProxy))),
+  );
 }

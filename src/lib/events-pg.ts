@@ -1,5 +1,5 @@
 /**
- * Postgres event sink (Node only; the Workers build does not import this file).
+ * Postgres event sink (server only).
  * One shared table for all portfolio demos, created on first use. Rows older than
  * 90 days are pruned now and then, so the table stays small without a cron job.
  */
@@ -32,7 +32,14 @@ export class PgEventSink implements EventSink {
     url: string,
     private readonly app: string,
   ) {
-    this.pool = new pg.Pool({ connectionString: url, max: 2, connectionTimeoutMillis: 3000, statement_timeout: 3000 });
+    this.pool = new pg.Pool({
+      connectionString: url,
+      max: 2,
+      connectionTimeoutMillis: 3000,
+      statement_timeout: 3000,
+      query_timeout: 5000,
+      keepAlive: true,
+    });
     this.pool.on("error", () => {}); // idle-client errors must not crash the process
   }
 
@@ -63,6 +70,8 @@ export class PgEventSink implements EventSink {
       .then(() => {
         if (Math.random() < 0.01) return this.pool.query("DELETE FROM events WHERE at < now() - interval '90 days'");
       })
-      .catch(() => {});
+      .catch((err: { code?: string }) => {
+        if (err?.code === "42P01") this.ready = undefined; // table was dropped: recreate next time
+      });
   }
 }

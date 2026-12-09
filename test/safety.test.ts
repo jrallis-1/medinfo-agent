@@ -202,3 +202,17 @@ describe("lead-in sentences (false positive found in a live case)", () => {
     expect(verifyDraft(draft, ids).ok).toBe(false);
   });
 });
+
+describe("verifyDraft: audit round 1", () => {
+  const ids = new Set(["E1", "E2"]);
+  it("does not treat a bracketed note starting with E as a malformed citation", () => {
+    const v = verifyDraft("Warfarin effects are increased by ciprofloxacin, per the label [E1]. [Emphasis added]", ids);
+    expect(v.problems.join(" ")).not.toMatch(/malformed|range/i);
+  });
+  it("exempts only one-sentence lead-ins from the citation check", () => {
+    const claim = "Ciprofloxacin raises the INR about two-fold in patients taking warfarin. Monitor as follows:";
+    expect(verifyDraft(`${claim}\n\n- INR within 3 days [E1]`, ids).ok).toBe(false);
+    const leadIn = "The prescribing information lists the following monitoring steps for this combination:";
+    expect(verifyDraft(`${leadIn}\n\n- INR within 3 days [E1]`, ids).ok).toBe(true);
+  });
+});
