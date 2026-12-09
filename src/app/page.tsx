@@ -11,7 +11,7 @@ const SAMPLES: { label: string; text: string }[] = [
   },
   {
     label: "Patient · adverse event",
-    text: "My mother (72) started lamotrigine three weeks ago and now has a spreading rash and fever. She was admitted to hospital yesterday. Is this a known side effect? You can reach me at jane.k@example.com.",
+    text: "My mother (72) started lamotrigine three weeks ago and now has a spreading rash and fever. She was admitted to hospital yesterday. Is this a known side effect? You can reach me on +30 694 123 4567.",
   },
   {
     label: "Pharmacist · interaction",

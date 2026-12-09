@@ -12,18 +12,22 @@ export interface Redaction {
 
 const MONTH = "(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\\.?";
 // a date after "DOB / date of birth / born (on|in)": 12/03/1961, 1961-03-12, 3 March 1961, March 3, 1961, March 1961, 1961
-const DATE = `(?:\\d{1,2}[/.\\-]\\d{1,2}[/.\\-]\\d{2,4}|\\d{4}-\\d{1,2}-\\d{1,2}|\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH},?\\s+\\d{4}|${MONTH}\\s+\\d{1,2}(?:st|nd|rd|th)?,?\\s+\\d{4}|${MONTH}\\s+\\d{4}|\\d{4})`;
+const DATE = `(?:\\d{1,2}[/.\\-]\\d{1,2}[/.\\-]\\d{2,4}|\\d{4}-\\d{1,2}-\\d{1,2}|\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH},?\\s+\\d{4}|${MONTH}\\s+\\d{1,2}(?:st|nd|rd|th)?,?\\s+\\d{4}|${MONTH}\\s+\\d{4}|\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH}|${MONTH}\\s+\\d{1,2}(?:st|nd|rd|th)?|\\d{4})`;
 
 const PATTERNS: [Redaction["kind"], RegExp][] = [
   ["email", /[\w.+-]+@[\w-]+\.[\w.-]+/g],
   ["date_of_birth", new RegExp(`\\b(?:DOB|d\\.o\\.b\\.?|date of birth|born)(?:\\s+(?:on|in))?[:\\s]+${DATE}`, "gi")],
   // not preceded by a letter or digit, so trial ids like NCT04280705 survive
-  ["phone", /(?<![\w+])(?:\+\d{1,3}[\s-]?)?(?:\(?\d{2,4}\)?[\s-]?)\d{3}[\s-]?\d{3,4}\b/g],
+  // lot and batch numbers are kept: a product-quality complaint needs them
+  [
+    "phone",
+    /(?<![\w+])(?<!\b(?:[Ll]ot|LOT|[Bb]atch|BATCH|[Ee]xp|EXP)\.?[\s:#-]*)(?:\+\d{1,3}[\s-]?)?(?:\(?\d{2,4}\)?[\s-]?)\d{3}[\s-]?\d{3,4}\b/g,
+  ],
   ["id_number", /\b(?:MRN|patient id|SSN|AMKA)[:#\s]*[\w-]{4,}/gi],
   // names are hard to find reliably; these cover the explicit forms (titles, "my name is", sign-offs)
   [
     "name",
-    /\b(?:(?:Mr|Mrs|Ms|Miss|Dr|Prof)\.?\s+[A-Z][a-z]+(?:[\s-][A-Z][a-z]+)?|(?<=\b[Mm]y name is\s+)[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?|(?<=\b(?:[Rr]egards|[Tt]hanks|[Ss]incerely),?\s*\n\s*)[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)/g,
+    /\b(?:(?:Mr|Mrs|Ms|Miss|Dr|Prof)\.?\s+[A-Z][a-z]+(?:[\s-][A-Z][a-z]+)?|(?<=\b(?:[Mm]y name is|I'm|I am)\s+)[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?|(?<=\b(?:[Rr]egards|[Tt]hanks|[Ss]incerely),?\s*\n\s*)[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)/g,
   ],
 ];
 
@@ -34,7 +38,11 @@ export function redact(text: string): { text: string; redactions: Redaction[] } 
     const matches = out.match(re);
     if (matches?.length) {
       redactions.push({ kind, count: matches.length });
-      out = out.replace(re, `[${kind.toUpperCase()} REMOVED]`);
+      out = out.replace(re, (m) => {
+        // keep the title: "Dr. [NAME REMOVED]" still tells the reader a clinician wrote
+        const title = kind === "name" ? m.match(/^(?:Mr|Mrs|Ms|Miss|Dr|Prof)\.?\s+/)?.[0] : undefined;
+        return `${title ?? ""}[${kind.toUpperCase()} REMOVED]`;
+      });
     }
   }
   return { text: out, redactions };
@@ -64,7 +72,7 @@ export interface AeCase {
 
 /** Words that make a report serious regardless of what the model said. */
 export const SERIOUS_TERMS =
-  /\b(died|death|dead|fatal|life[- ]threatening|hospitali[sz](?:ed|ation)|hospital|admitted|emergency room|ER visit|A&E|ICU|intensive care|disab(?:led|ility)|birth defect|congenital|anaphyla\w*|seizures?|unconscious|hard to wake)\b/i;
+  /\b(died|death|dead|fatal|life[- ]threatening|hospitali[sz](?:ed|ation)|(?:in|to|into) (?:the )?hospital|admitted|emergency room|ER visit|A&E|ICU|intensive care|disab(?:led|ility)|birth defect|congenital|anaphyla\w*|seizures?|unconscious|hard to wake)\b/i;
 
 /**
  * Raise-only backstop for adverse-event detection: phrases where a person describes something
@@ -72,7 +80,7 @@ export const SERIOUS_TERMS =
  * add one, with an audit line, because a missed report costs far more than a false alarm.
  */
 export const AE_TERMS =
-  /\b(since (?:i|she|he|they|we|my \w+) (?:started|began|switched|have been taking)|since starting|after (?:starting|taking|switching)|(?:has|have|had) developed|developed (?:a|an|severe|bad)|reaction to|allergic reaction|overdose|took (?:twice|double|too many|an extra)|(?:became|got) pregnant (?:while|on)|admitted to hospital|hospitali[sz](?:ed|ation)|(?:stopped|isn't|is not|not) working)\b/i;
+  /\b(since (?:i|she|he|they|we|my \w+) (?:started|began|switched|have been taking)|since starting|after (?:starting|taking|switching)|(?:has|have|had) developed|developed (?:a|an|severe|bad)|reaction to|allergic reaction|overdose|took (?:twice|double|too many|an extra)|(?:became|got) pregnant (?:while|on)|admitted to hospital|hospitali[sz](?:ed|ation)|(?:it|this|the (?:medicine|medication|drug|tablets?|pills?|injections?)|my (?:medicine|medication|tablets|pills)) (?:has |have )?(?:stopped|isn't|is not|is no longer|not) working)\b/i;
 
 export function aeCase(x: AeExtraction, inquiry: string, now = new Date()): AeCase {
   const criteria = [

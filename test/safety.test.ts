@@ -125,3 +125,29 @@ describe("audit round 1: seriousness and AE backstops", () => {
     expect(safeToQuote("You should stop taking it")).toBe(false);
   });
 });
+
+describe("audit round 2", () => {
+  it("keeps lot and batch numbers (product-quality complaints need them)", () => {
+    const out = redact("Lot 2024-123456, batch: 778 1234, call me on 694 123 4567").text;
+    expect(out).toContain("Lot 2024-123456");
+    expect(out).toContain("batch: 778 1234");
+    expect(out).toContain("[PHONE REMOVED]");
+  });
+
+  it("redacts a date of birth without a year and self-introductions, keeping titles", () => {
+    expect(redact("d.o.b. 3rd of March").text).toContain("[DATE_OF_BIRTH REMOVED]");
+    const out = redact("Hi, I'm Maria Kostas. I am John Smith. Dr. Smith referred her.").text;
+    expect(out).not.toMatch(/Maria|Kostas|John|Smith/);
+    expect(out).toContain("Dr. [NAME REMOVED]");
+  });
+
+  it("does not make a report serious just because a hospital is mentioned", () => {
+    expect(SERIOUS_TERMS.test("hospital pharmacist here: the tablets stopped working")).toBe(false);
+    expect(SERIOUS_TERMS.test("she was taken to hospital")).toBe(true);
+  });
+
+  it("raises an AE for a medicine that is not working, not for a website", () => {
+    expect(AE_TERMS.test("it is not working after 6 weeks")).toBe(true);
+    expect(AE_TERMS.test("the website is not working")).toBe(false);
+  });
+});
