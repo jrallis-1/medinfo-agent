@@ -155,6 +155,8 @@ export default function Page() {
         next.tools = [...v.tools, { ...e.step, key: v.tools.length }];
       } else if (e.type === "state") {
         next.state = e.state;
+        // the stored steps are the source of truth once the run (or a resume) finishes
+        if (e.state.steps?.length) next.tools = e.state.steps.map((step, key) => ({ ...step, key }));
         next.waiting = e.waiting;
         next.id = e.summary.id;
       } else if (e.type === "error") {
@@ -211,7 +213,8 @@ export default function Page() {
       const done = new Set(STEPS.map((x) => x.node).filter((n) => n !== "human_review" || s.review));
       if (!s.ae) done.delete("ae_intake");
       setEditing(null);
-      setView({ id, state: s, done, tools: [], waiting: r.waiting, running: false });
+      const tools = (s.steps ?? []).map((step, key) => ({ ...step, key }));
+      setView({ id, state: s, done, tools, waiting: r.waiting, running: false });
     }
   }
 

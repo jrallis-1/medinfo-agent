@@ -121,6 +121,8 @@ describe("medical information graph", () => {
       expect.objectContaining({ type: "tool_call", name: "search_labels" }),
       expect.objectContaining({ type: "tool_result", ok: true, evidence: ["E1", "E2"] }),
     ]);
+    // the same steps are kept in the case state, so reopening a case shows them
+    expect(v.steps).toEqual(steps);
     // letter: renumbered citations, code-built references with links, no AE notice
     expect(v.letter).toContain("Dear Healthcare Professional,");
     expect(v.letter).toContain("[1]");

@@ -112,6 +112,7 @@ const State = Annotation.Root({
   triage: Annotation<Triage | null>({ reducer: (_, b) => b, default: () => null }),
   ae: Annotation<AeCase | null>({ reducer: (_, b) => b, default: () => null }),
   evidence: Annotation<Evidence[]>({ reducer: (_, b) => b, default: () => [] }),
+  steps: Annotation<StepEvent[]>({ reducer: (_, b) => b, default: () => [] }),
   draft: Annotation<string>({ reducer: (_, b) => b, default: () => "" }),
   verification: Annotation<Verification | null>({ reducer: (_, b) => b, default: () => null }),
   repairs: Annotation<number>({ reducer: (_, b) => b, default: () => 0 }),
@@ -184,6 +185,12 @@ export function buildGraph(deps: GraphDeps, checkpointer = new MemorySaver()) {
       },
     ];
     let tokens = 0;
+    // tool steps are streamed live AND kept in the case state, so a reopened case shows them too
+    const steps: StepEvent[] = [];
+    const emit = (e: StepEvent) => {
+      steps.push(e);
+      config.writer?.(e);
+    };
     for (let step = 0; step < maxSteps; step++) {
       const r = await deps.llm.generate({
         system:
@@ -197,13 +204,13 @@ export function buildGraph(deps: GraphDeps, checkpointer = new MemorySaver()) {
       if (!r.calls.length) break;
       const responses: Content = { role: "user", parts: [] };
       for (const call of r.calls) {
-        config.writer?.({ type: "tool_call", name: call.name, args: call.args } satisfies StepEvent);
+        emit({ type: "tool_call", name: call.name, args: call.args } satisfies StepEvent);
         const started = Date.now();
         try {
           const out = await deps.tools.run(call.name, call.args);
           const added: Evidence[] = out.evidence.map((e, i) => ({ ...e, id: `E${evidence.length + i + 1}` }));
           evidence.push(...added);
-          config.writer?.({
+          emit({
             type: "tool_result",
             name: call.name,
             ok: true,
@@ -219,7 +226,7 @@ export function buildGraph(deps: GraphDeps, checkpointer = new MemorySaver()) {
           });
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
-          config.writer?.({
+          emit({
             type: "tool_result",
             name: call.name,
             ok: false,
@@ -232,7 +239,7 @@ export function buildGraph(deps: GraphDeps, checkpointer = new MemorySaver()) {
       }
       contents.push(responses);
     }
-    return { evidence, tokens, audit: [log("researched", `${evidence.length} evidence items`)] };
+    return { evidence, steps, tokens, audit: [log("researched", `${evidence.length} evidence items`)] };
   }
 
   async function draft(s: CaseState) {
