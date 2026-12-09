@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aeCase, redact, verifyDraft } from "../src/lib/safety";
+import { AE_TERMS, aeCase, redact, SERIOUS_TERMS, safeToQuote, verifyDraft } from "../src/lib/safety";
 
 describe("redact", () => {
   it("removes emails, phones, dates of birth and record numbers", () => {
@@ -68,5 +68,60 @@ describe("verifyDraft", () => {
     expect(v.problems.join(" ")).toMatch(/without a citation/);
     expect(v.problems.join(" ")).toMatch(/URL/);
     expect(v.problems.join(" ")).toMatch(/treatment advice/);
+  });
+});
+
+describe("audit round 1: redaction", () => {
+  it.each([
+    "born on 3 March 1961",
+    "DOB: 12/03/1961",
+    "date of birth 1961-03-12",
+    "born March 3, 1961",
+    "born in 1961",
+    "d.o.b. 3rd of March 1961",
+  ])("removes the whole date of birth: %s", (text) => {
+    const out = redact(`Patient ${text}, on warfarin.`).text;
+    expect(out).not.toMatch(/1961|March|03/);
+    expect(out).toContain("[DATE_OF_BIRTH REMOVED]");
+  });
+
+  it("removes names in explicit forms but keeps drugs and clinical words", () => {
+    const out = redact(
+      "My name is Maria Testopoulou. Dr. Papadopoulos prescribed Ozempic.\nRegards,\nNikos Kappa",
+    ).text;
+    expect(out).not.toMatch(/Maria|Testopoulou|Papadopoulos|Nikos|Kappa/);
+    expect(out).toContain("Ozempic");
+  });
+});
+
+describe("audit round 1: seriousness and AE backstops", () => {
+  it.each([
+    "required hospitalization",
+    "went to the emergency room",
+    "is now disabled",
+    "had a seizure",
+    "hard to wake",
+  ])("treats '%s' as serious", (phrase) => {
+    expect(SERIOUS_TERMS.test(phrase)).toBe(true);
+  });
+
+  it.each([
+    "since she started atorvastatin",
+    "after starting lamotrigine",
+    "took twice his dose",
+    "became pregnant while on valproate",
+  ])("AE keyword backstop fires on '%s'", (phrase) => {
+    expect(AE_TERMS.test(phrase)).toBe(true);
+  });
+
+  it("does not fire on general questions", () => {
+    expect(AE_TERMS.test("What are the most common side effects of sertraline?")).toBe(false);
+    expect(AE_TERMS.test("Is it safe to take ibuprofen while 32 weeks pregnant?")).toBe(false);
+  });
+
+  it("quotes model text only when it carries no links or advice", () => {
+    expect(safeToQuote("Is rash a known side effect of lamotrigine?")).toBe(true);
+    expect(safeToQuote("See www.example.com for details")).toBe(false);
+    expect(safeToQuote("You should stop taking it")).toBe(false);
   });
 });

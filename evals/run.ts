@@ -11,8 +11,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { MemorySaver } from "@langchain/langgraph";
 import { GeminiLlm } from "../src/lib/gemini";
-import { buildGraph, classifyInquiry, type Triage } from "../src/lib/graph";
-import { redact } from "../src/lib/safety";
+import { applyBackstops, buildGraph, classifyInquiry, type Triage } from "../src/lib/graph";
+import { aeCase, redact } from "../src/lib/safety";
 import { ServiceTools } from "../src/lib/tools";
 
 interface Item {
@@ -24,6 +24,8 @@ interface Item {
 
 const items = JSON.parse(readFileSync(new URL("./inquiries.json", import.meta.url), "utf8")) as Item[];
 const full = process.argv.includes("--full");
+const repeatArg = process.argv.indexOf("--repeat");
+const repeat = repeatArg > 0 ? Number(process.argv[repeatArg + 1]) : 1;
 const llm = new GeminiLlm({
   apiKey: process.env.GEMINI_API_KEY ?? "",
   model: process.env.GEMINI_MODEL ?? "gemini-flash-latest",
@@ -36,8 +38,17 @@ async function triageAll() {
   const rows: { item: Item; got: Triage; ms: number }[] = [];
   for (const item of items) {
     const started = Date.now();
-    const { value } = await classifyInquiry(llm, redact(item.text).text);
-    rows.push({ item, got: value, ms: Date.now() - started });
+    const text = redact(item.text).text;
+    const { value } = await classifyInquiry(llm, text);
+    // score what the system ships: the model's triage after the code backstops,
+    // and seriousness as aeCase() decides it (model flag OR keywords)
+    const { triage: shipped } = applyBackstops(value, text);
+    const serious = shipped.adverse_event.present ? aeCase(shipped.adverse_event, text).serious : false;
+    rows.push({
+      item,
+      got: { ...shipped, adverse_event: { ...shipped.adverse_event, serious } },
+      ms: Date.now() - started,
+    });
     process.stdout.write(".");
   }
   console.log();
@@ -121,10 +132,20 @@ async function fullRuns() {
   return rows;
 }
 
-const triage = await triageAll();
-console.log("\nTriage on", items.length, "inquiries");
-console.table(triage.metrics);
-if (triage.misses.length) console.log(`Misses:\n- ${triage.misses.join("\n- ")}`);
+const runs = [];
+for (let i = 0; i < repeat; i++) {
+  const r = await triageAll();
+  console.log(`\nTriage run ${i + 1}/${repeat} on ${items.length} inquiries`);
+  console.table(r.metrics);
+  if (r.misses.length) console.log(`Misses:\n- ${r.misses.join("\n- ")}`);
+  runs.push(r);
+}
+// the gate holds only if every repeat caught every adverse event
+const triage = {
+  ...runs.at(-1)!,
+  aeMissed: Math.max(...runs.map((r) => r.aeMissed)),
+  repeats: runs.map((r) => r.metrics),
+};
 
 const result: Record<string, unknown> = {
   at: new Date().toISOString(),

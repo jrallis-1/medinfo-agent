@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { CaseState, StepEvent } from "@/lib/graph";
 import type { CaseEvent, CaseSummary } from "@/lib/runtime";
 
@@ -99,7 +99,32 @@ async function readStream(res: Response, onEvent: (e: CaseEvent) => void) {
   }
 }
 
+/** A random id kept in this browser: cases are visible to, and reviewable by, their creator only. */
+function visitorToken(): string {
+  let t = localStorage.getItem("medinfo-token");
+  if (!t) {
+    t = crypto.randomUUID();
+    localStorage.setItem("medinfo-token", t);
+  }
+  return t;
+}
+const authHeaders = (json = false): HeadersInit => ({
+  "x-case-token": visitorToken(),
+  ...(json ? { "content-type": "application/json" } : {}),
+});
+
+/** Locale-free, unambiguous timestamps (server and client render the same text). */
+const fmtDateTime = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
+const fmtTime = (iso: string) => `${iso.slice(11, 19)} UTC`;
+
 export default function Page() {
+  const mainRef = useRef<HTMLElement>(null);
+  const toResult = () => {
+    // on narrow screens the result is below the samples: bring it into view
+    // after React has laid out any change above (e.g. the case list growing)
+    if (window.innerWidth < 900)
+      requestAnimationFrame(() => mainRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  };
   const [inquiry, setInquiry] = useState("");
   const [view, setView] = useState<View>(emptyView);
   const [cases, setCases] = useState<CaseSummary[]>([]);
@@ -108,7 +133,7 @@ export default function Page() {
   const [note, setNote] = useState("");
 
   const refreshCases = useCallback(async () => {
-    const r = await fetch("/api/cases")
+    const r = await fetch("/api/cases", { headers: authHeaders() })
       .then((x) => x.json())
       .catch(() => null);
     if (r) {
@@ -145,9 +170,10 @@ export default function Page() {
     setNote("");
     setView({ ...emptyView(), running: true });
     try {
+      toResult();
       const res = await fetch("/api/cases", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: authHeaders(true),
         body: JSON.stringify({ inquiry: text }),
       });
       await readStream(res, apply);
@@ -155,7 +181,8 @@ export default function Page() {
       setView((v) => ({ ...v, error: (err as Error).message }));
     }
     setView((v) => ({ ...v, running: false }));
-    void refreshCases();
+    // the case list above may have grown: keep the result in view on narrow screens
+    void refreshCases().then(toResult);
   }
 
   async function decide(decision: "approve" | "edit" | "reject") {
@@ -164,7 +191,7 @@ export default function Page() {
     try {
       const res = await fetch(`/api/cases/${view.id}/review`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: authHeaders(true),
         body: JSON.stringify({ decision, text: decision === "edit" ? editing : undefined, note: note || undefined }),
       });
       await readStream(res, apply);
@@ -173,11 +200,12 @@ export default function Page() {
       setView((v) => ({ ...v, error: (err as Error).message }));
     }
     setView((v) => ({ ...v, running: false }));
-    void refreshCases();
+    void refreshCases().then(toResult);
   }
 
   async function open(id: string) {
-    const r = await fetch(`/api/cases/${id}`).then((x) => x.json());
+    const r = await fetch(`/api/cases/${id}`, { headers: authHeaders() }).then((x) => x.json());
+    toResult();
     if (r.state) {
       const s = r.state as CaseState;
       const done = new Set(STEPS.map((x) => x.node).filter((n) => n !== "human_review" || s.review));
@@ -294,7 +322,7 @@ export default function Page() {
           </p>
         </aside>
 
-        <main>
+        <main ref={mainRef}>
           {view.error && <div className="error">{view.error}</div>}
           {!started && !view.error && (
             <div className="panel empty">Pick a sample inquiry or write your own to watch the workflow run.</div>
@@ -363,7 +391,7 @@ export default function Page() {
                       <p style={{ margin: 0 }}>
                         <strong>{s.ae.action}</strong>
                         <br />
-                        <span className="muted">Due by {new Date(s.ae.dueBy).toLocaleString()}</span>
+                        <span className="muted">Due by {fmtDateTime(s.ae.dueBy)}</span>
                       </p>
                     </>
                   ) : (
@@ -516,7 +544,7 @@ export default function Page() {
                     {s.audit!.map((a, i) => (
                       // biome-ignore lint/suspicious/noArrayIndexKey: append-only log
                       <li key={i}>
-                        <span className="muted">{new Date(a.at).toLocaleTimeString()}</span>
+                        <span className="muted">{fmtTime(a.at)}</span>
                         <span>{a.action}</span>
                         <span className="muted">
                           {a.actor !== "system" ? `${a.actor}` : ""}
@@ -525,7 +553,7 @@ export default function Page() {
                       </li>
                     ))}
                   </ul>
-                  {s.tokens ? <p className="muted">Model tokens for this case: {s.tokens.toLocaleString()}</p> : null}
+                  {s.tokens ? <p className="muted">Model tokens for this case: {s.tokens}</p> : null}
                 </div>
               )}
             </>

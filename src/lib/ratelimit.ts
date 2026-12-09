@@ -54,13 +54,17 @@ export class RateLimiter {
   }
 }
 
-/** Client IP behind a reverse proxy. Cloudflare sets cf-connecting-ip; nginx sets x-real-ip. */
+/**
+ * Client IP behind a reverse proxy. Headers our own nginx sets (X-Real-IP, then a single-value
+ * X-Forwarded-For) win over CF-Connecting-IP, which a client reaching the origin directly could
+ * send itself. The origin must also accept traffic only from the CDN.
+ */
 export function clientIp(headers: Headers, trustProxy: boolean): string {
   if (!trustProxy) return "direct";
   return (
-    headers.get("cf-connecting-ip") ??
     headers.get("x-real-ip") ??
     headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+    headers.get("cf-connecting-ip") ??
     "unknown"
   );
 }

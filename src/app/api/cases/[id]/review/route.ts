@@ -1,12 +1,14 @@
 import type { ReviewDecision } from "@/lib/graph";
-import { getCase, ndjson, runCase } from "@/lib/runtime";
+import { getCase, isToken, ndjson, runCase } from "@/lib/runtime";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
-  const current = await getCase(id);
+  const token = req.headers.get("x-case-token");
+  // only the visitor who created a case can review it
+  const current = isToken(token) ? await getCase(id, token) : null;
   if (!current) return Response.json({ error: "No such case." }, { status: 404 });
   if (!current.waiting) return Response.json({ error: "This case is not waiting for review." }, { status: 409 });
   const body = (await req.json().catch(() => ({}))) as Partial<ReviewDecision>;
@@ -22,5 +24,5 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     note: body.note?.slice(0, 500),
     reviewer: "demo reviewer",
   };
-  return ndjson(runCase(id, decision));
+  return ndjson((signal) => runCase(id, decision, signal));
 }

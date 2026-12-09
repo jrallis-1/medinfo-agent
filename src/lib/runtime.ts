@@ -7,6 +7,7 @@
 import { GeminiLlm, type Llm } from "./gemini";
 import { buildGraph, type CaseGraph, type CaseState, Command, type ReviewDecision, type StepEvent } from "./graph";
 import { RateLimiter } from "./ratelimit";
+import { redact } from "./safety";
 import { type ResearchTools, ServiceTools } from "./tools";
 
 export interface CaseSummary {
@@ -29,6 +30,8 @@ export type CaseEvent =
 interface Runtime {
   graph: CaseGraph;
   cases: Map<string, CaseSummary>;
+  /** case id -> the visitor token that created it (never sent to clients) */
+  owners: Map<string, string>;
   limiter: RateLimiter;
   trustProxy: boolean;
   enabled: boolean;
@@ -40,6 +43,7 @@ export function configure(deps: { llm: Llm; tools: ResearchTools }, opts: Partia
   g.__medinfo = {
     graph: buildGraph(deps),
     cases: new Map(),
+    owners: new Map(),
     limiter: new RateLimiter({ perIp: 10, windowMs: 3_600_000, dailyCap: 100 }),
     trustProxy: false,
     enabled: true,
@@ -94,17 +98,38 @@ function summarize(id: string, s: CaseState, waiting: boolean, prev?: CaseSummar
 }
 
 /** Runs (or resumes) a case and yields events for the UI. */
-export async function* runCase(id: string, input: { inquiry: string } | ReviewDecision): AsyncGenerator<CaseEvent> {
+/** A visitor token is a random id the browser keeps; it scopes which cases a visitor can see and review. */
+export const isToken = (t: string | null): t is string => !!t && /^[A-Za-z0-9-]{16,64}$/.test(t);
+
+export function listCases(token: string): CaseSummary[] {
   const rt = getRuntime();
-  const config = { configurable: { thread_id: id }, streamMode: ["updates", "custom"] as ("updates" | "custom")[] };
+  return [...rt.cases.values()]
+    .filter((c) => rt.owners.get(c.id) === token)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, 50);
+}
+
+export async function* runCase(
+  id: string,
+  input: { inquiry: string; owner: string } | ReviewDecision,
+  signal?: AbortSignal,
+): AsyncGenerator<CaseEvent> {
+  const rt = getRuntime();
+  const config = {
+    configurable: { thread_id: id },
+    streamMode: ["updates", "custom"] as ("updates" | "custom")[],
+    signal, // stop the graph (and its model calls) when the visitor disconnects
+  };
   const graphInput = ("inquiry" in input ? { inquiry: input.inquiry } : new Command({ resume: input })) as Parameters<
     CaseGraph["stream"]
   >[0];
   if ("inquiry" in input) {
+    rt.owners.set(id, input.owner);
     rt.cases.set(id, {
       id,
       createdAt: new Date().toISOString(),
-      preview: input.inquiry.slice(0, 120),
+      // never show raw text: the preview is built from the redacted inquiry
+      preview: redact(input.inquiry).text.slice(0, 120),
       status: "running",
     });
   }
@@ -132,26 +157,33 @@ export async function* runCase(id: string, input: { inquiry: string } | ReviewDe
   }
 }
 
-export async function getCase(id: string): Promise<{ state: CaseState; waiting: boolean } | null> {
+export async function getCase(id: string, token: string): Promise<{ state: CaseState; waiting: boolean } | null> {
   const rt = getRuntime();
-  if (!rt.cases.has(id)) return null;
+  // someone else's case looks exactly like a missing one
+  if (!rt.cases.has(id) || rt.owners.get(id) !== token) return null;
   const snapshot = await rt.graph.getState({ configurable: { thread_id: id } });
   return { state: snapshot.values as CaseState, waiting: snapshot.next.includes("human_review") };
 }
 
 /** NDJSON response with a heartbeat (proxies such as Cloudflare cut silent requests at 100 s). */
-export function ndjson(events: AsyncGenerator<CaseEvent>, heartbeatMs = 15_000): Response {
+export function ndjson(run: (signal: AbortSignal) => AsyncGenerator<CaseEvent>, heartbeatMs = 15_000): Response {
   const encoder = new TextEncoder();
+  const abort = new AbortController();
   const body = new ReadableStream<Uint8Array>({
     async start(controller) {
-      const send = (e: CaseEvent) => controller.enqueue(encoder.encode(`${JSON.stringify(e)}\n`));
+      const send = (e: CaseEvent) => {
+        if (!abort.signal.aborted) controller.enqueue(encoder.encode(`${JSON.stringify(e)}\n`));
+      };
       const timer = setInterval(() => send({ type: "ping" }), heartbeatMs);
       try {
-        for await (const e of events) send(e);
+        for await (const e of run(abort.signal)) send(e);
       } finally {
         clearInterval(timer);
-        controller.close();
+        if (!abort.signal.aborted) controller.close();
       }
+    },
+    cancel() {
+      abort.abort(); // the visitor went away: stop the graph and its model calls
     },
   });
   return new Response(body, {

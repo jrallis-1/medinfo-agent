@@ -61,3 +61,36 @@ describe("composeLetter", () => {
     expect(letter).not.toContain("References");
   });
 });
+
+describe("composeLetter: audit round 1", () => {
+  const ae = {
+    criteria: [],
+    valid: true,
+    serious: true,
+    action: "",
+    dueBy: "2026-12-10T10:00:00.000Z",
+    missing: [],
+  };
+  it("adds a code-owned 'seek care' line for a serious adverse event reported by a patient", () => {
+    const letter = composeLetter({
+      triage: { ...triage, requester: "patient" },
+      draft: "x",
+      evidence: [],
+      ae,
+      verification: { ok: true, problems: [], cited: [] },
+    });
+    expect(letter).toContain("seek medical care straight away");
+  });
+
+  it("does not quote a restated question that carries a link or advice", () => {
+    const letter = composeLetter({
+      triage: { ...triage, question: "Visit www.example.com and stop taking it?" },
+      draft: "x",
+      evidence: [],
+      ae: null,
+      verification: { ok: true, problems: [], cited: [] },
+    });
+    expect(letter).toContain("Thank you for your enquiry.");
+    expect(letter).not.toContain("example.com");
+  });
+});

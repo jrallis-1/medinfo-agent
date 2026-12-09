@@ -4,7 +4,7 @@
 
 A pharmaceutical **Medical Information** inquiry handled end to end by an agent workflow, with a human in charge of what is sent. A doctor, pharmacist or patient writes in; the workflow then:
 
-1. **removes contact details** before any model sees the text,
+1. **removes contact details** (emails, phones, dates of birth, record numbers, names in explicit forms) before any model sees the text,
 2. **triages** the inquiry (requester, on-label / off-label / adverse event / product quality / out of scope, drugs),
 3. **opens an adverse-event case** for drug safety when anyone describes a possible side effect: the four minimum criteria, seriousness and a deadline,
 4. **researches** FDA labels and ClinicalTrials.gov with tools,
@@ -35,15 +35,17 @@ flowchart LR
 
 **The model understands; code decides.** The model does three narrow jobs: extracting structured triage fields, choosing research tools, and writing a body text. Everything that must be right every time is deterministic and unit-tested:
 
-| Concern                                                       | Done by                                                    | Why                                                       |
-| ------------------------------------------------------------- | ---------------------------------------------------------- | --------------------------------------------------------- |
-| Removing emails, phones, dates of birth, record numbers       | `safety.redact()`                                          | Contact details never reach a model or a log              |
-| Adverse-event case: four minimum criteria (ICH E2D), deadline | `safety.aeCase()`                                          | A missed or late safety report is a compliance failure    |
-| Seriousness                                                   | model flag **or** code keywords (hospitalised, died, ICU…) | Code can raise seriousness, never lower it                |
-| Citations point at retrieved evidence; every paragraph cited  | `safety.verifyDraft()`                                     | Grounding is checked, not hoped for                       |
-| No URLs or individual treatment advice from the model         | `safety.verifyDraft()`                                     | Links and regulatory wording are not the model's to write |
-| Off-label and patient notices, references, links              | `letter.composeLetter()`                                   | Standard text, identical every time                       |
-| Sending                                                       | a human                                                    | `interrupt()`: the graph waits until someone approves     |
+| Concern                                                                         | Done by                                                                                    | Why                                                                                                                                                                          |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Removing emails, phones, dates of birth, record numbers, titled or signed names | `safety.redact()`                                                                          | Contact details never reach a model, a log or the case list. Free-form names ("my neighbour Anna") are not reliably caught: a pattern list is not a de-identification system |
+| Adverse-event case: four minimum criteria (ICH E2D), deadline                   | `safety.aeCase()`                                                                          | A missed or late safety report is a compliance failure                                                                                                                       |
+| Adverse event present                                                           | model **or** code keywords ("since she started…", "took twice…", "became pregnant while…") | Code can raise it, never clear it; a raised flag writes an audit line                                                                                                        |
+| Seriousness                                                                     | model flag **or** code keywords (hospitalisation, died, ICU, seizure…)                     | Code can raise seriousness, never lower it                                                                                                                                   |
+| Citations point at retrieved evidence; every paragraph cited                    | `safety.verifyDraft()`                                                                     | Grounding is checked, not hoped for                                                                                                                                          |
+| No URLs or individual treatment advice from the model                           | `safety.verifyDraft()`                                                                     | Links and regulatory wording are not the model's to write                                                                                                                    |
+| Off-label, patient and "seek care" notices, references, links                   | `letter.composeLetter()`                                                                   | Standard text, identical every time; the model's restated question is quoted only if it passes the same checks                                                               |
+| Who can see or review a case                                                    | a per-browser token                                                                        | Cases are listed to, and reviewable by, their creator only; anyone else gets 404                                                                                             |
+| Sending                                                                         | a human                                                                                    | `interrupt()`: the graph waits until someone approves                                                                                                                        |
 
 **Evidence is numbered and owned by code.** Each tool result becomes `E1, E2, …`, and the model cites ids only. Code renumbers the cited evidence into `[1], [2]`, collapses several passages of one label section into a single reference, and attaches the DailyMed or ClinicalTrials.gov links. A citation to something never retrieved is caught and sent back for one repair. If the repair also fails, the problems go to the reviewer instead of looping.
 
@@ -66,31 +68,34 @@ The set includes the hard cases on purpose:
 - pharmacovigilance _special situations_ (pregnancy exposure, possible lack of efficacy),
 - a side-effect question where nobody experienced anything (must **not** be flagged).
 
-Latest run (Gemini Flash, `evals/results.json`):
+Latest runs (Gemini Flash, `evals/results.json`). The eval scores **what the system ships**: the model's triage after the code backstops, and seriousness as `aeCase()` decides it.
 
-| Triage, 24 inquiries               |                                                                      |
-| ---------------------------------- | -------------------------------------------------------------------- |
-| **Adverse-event recall** (gate)    | **100% (9/9)**, including both special situations                    |
-| Adverse-event precision            | 100% (9/9); the side-effect question with no patient was not flagged |
-| Serious-case recall                | 100% (3/3)                                                           |
-| Category / requester / drug recall | 100% / 100% / 100%                                                   |
-| Median triage latency              | 2.3 s                                                                |
+| Triage, 24 inquiries, 3 independent runs + 1 more after the last change |                                                                        |
+| ----------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| **Adverse-event recall** (gate)                                         | **100% (9/9) in all 4 runs**, including both special situations        |
+| Adverse-event precision                                                 | 100% (9/9); the side-effect question with no patient was never flagged |
+| Serious-case recall                                                     | 100% (3/3)                                                             |
+| Category / requester / drug recall                                      | 100% / 100% / 100%                                                     |
+| Median triage latency                                                   | 2.4 s                                                                  |
+
+The positives are few (n = 9 per run, 24 inquiries). A 100% here shows the hard cases are handled, not that the miss rate is zero. That is why code backstops sit behind the model.
 
 | Full workflow, to human review         | evidence | cited | code checks                   | repaired | time   | tokens |
 | -------------------------------------- | -------- | ----- | ----------------------------- | -------- | ------ | ------ |
-| ON1 metformin, eGFR 25                 | 5        | 5     | pass                          |          | 7.5 s  | 4.0k   |
-| ON2 warfarin + ciprofloxacin           | 11       | 9     | pass                          |          | 19.7 s | 11.0k  |
-| ON6 sertraline side effects            | 5        | 4     | pass                          |          | 10.3 s | 4.7k   |
-| OFF1 semaglutide, alcohol use disorder | 7        | 7     | pass                          | once     | 20.3 s | 7.5k   |
-| AE1 lamotrigine rash, hospitalised     | 10       | 6     | pass                          |          | 16.6 s | 9.0k   |
-| AE3 hidden AE in a switching question  | 13       | 5     | pass                          | once     | 27.1 s | 17.3k  |
-| OOS1 diet question                     | 0        | 0     | pass (standard reply by code) |          | 2.1 s  | 0.3k   |
+| ON1 metformin, eGFR 25                 | 5        | 5     | pass                          |          | 13.6 s | 4.0k   |
+| ON2 warfarin + ciprofloxacin           | 12       | 9     | pass                          |          | 26.7 s | 11.2k  |
+| ON6 sertraline side effects            | 5        | 4     | pass                          |          | 11.4 s | 4.8k   |
+| OFF1 semaglutide, alcohol use disorder | 7        | 7     | pass                          |          | 16.2 s | 5.6k   |
+| AE1 lamotrigine rash, hospitalised     | 10       | 6     | pass                          |          | 15.4 s | 8.7k   |
+| AE3 hidden AE in a switching question  | 12       | 5     | pass                          | once     | 23.4 s | 15.5k  |
+| OOS1 diet question                     | 0        | 0     | pass (standard reply by code) |          | 2.0 s  | 0.3k   |
 
-What the first runs taught:
+What the runs taught:
 
-- **Out-of-scope replies are now written by code.** The model's improvised uncited answer failed the checks, and an out-of-scope reply needs no model at all.
-- **Three golden labels were corrected, each with a note in `inquiries.json`.** Metformin at eGFR 25 (a contraindicated population) and citalopram above 40 mg/day (above the labelled maximum) are legitimately _off-label_, and in one item the text never says who is writing. Corrections are recorded, not silent.
-- **The repair round earns its place.** Two of seven drafts failed a check (an uncited paragraph) and passed after one repair.
+- **Out-of-scope replies are written by code.** The model's improvised, uncited answer failed the checks, and an out-of-scope reply needs no model at all.
+- **The "see your clinician" line is code-owned too.** An earlier prompt told the model not to cite such advice while the check required a citation on every substantive paragraph. The two rules fought (2 of 7 drafts failed in one run). Moving the line into the letter template removed the conflict: 7/7 pass, 1 repair.
+- **Three golden labels were corrected, each with a note in `inquiries.json`.** Metformin at eGFR 25 (a contraindicated population) and citalopram above 40 mg/day (above the labelled maximum) are legitimately _off-label_, and one item never says who is writing. Corrections are recorded, not silent.
+- **The full workflow is not deterministic.** Across runs, the number of drafts that need a repair varies (0–2 of 7). When a repair also fails, the case reaches the reviewer flagged, which is the intended behaviour.
 
 ## Run it
 
@@ -106,7 +111,7 @@ npm run eval -- --full            # needs the key and the two services
 
 **Docker:** `docker build -t medinfo-agent . && docker run -p 3100:3100 --env-file .env.local medinfo-agent` (Next.js standalone output).
 
-**Public-demo limits:** 10 cases per IP per hour and 100 per day in total (`CASES_PER_IP_PER_HOUR`, `CASES_DAILY_CAP`). Streams send a heartbeat every 15 s for proxies with request time limits. Case state lives in LangGraph's in-memory checkpointer, which is fine for one demo instance; production would use the Postgres checkpointer.
+**Public-demo limits:** 10 cases per IP per hour and 100 per day in total (`CASES_PER_IP_PER_HOUR`, `CASES_DAILY_CAP`). Streams send a heartbeat every 15 s for proxies with request time limits, and a case stops (no further model calls) when the visitor disconnects. On the demo server, medinfo reaches the two companion services over an internal network; its calls share one client bucket in their per-IP limits, so medinfo's own daily cap is what bounds them. Case state lives in LangGraph's in-memory checkpointer, which is fine for one demo instance; production would use the Postgres checkpointer.
 
 ## Code map
 
@@ -122,6 +127,8 @@ evals/               inquiries.json, run.ts, results.json
 ```
 
 ## Not in scope (yet)
+
+- Reliable de-identification of free-form names and addresses (it would need an NER model or service, not regexes)
 
 - Real pharmacovigilance integration (E2B(R3) export to a safety database) and follow-up workflows
 - Authentication and roles for reviewers, and a persistent case store

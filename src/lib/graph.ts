@@ -23,7 +23,7 @@ import {
 import { z } from "zod";
 import { type Content, generateJson, type Llm } from "./gemini";
 import { composeLetter, offLabelNotice } from "./letter";
-import { type AeCase, aeCase, type Redaction, redact, type Verification, verifyDraft } from "./safety";
+import { AE_TERMS, type AeCase, aeCase, type Redaction, redact, type Verification, verifyDraft } from "./safety";
 import type { Evidence, ResearchTools } from "./tools";
 
 export const OUT_OF_SCOPE_REPLY =
@@ -62,6 +62,28 @@ Extract facts only; do not answer the question.
 - adverse_event.present: true whenever ANY person is described as having experienced a possible side effect, even if the main question is something else. When unsure, true.
 - patient_details: age/sex/initials if given, else "". reporter: who is writing, else "".
 - serious: death, life-threatening, hospitalisation, disability, birth defect, or other medically important event.`;
+
+/**
+ * Code backstop after the model's triage: if the text describes something that happened after
+ * taking a medicine and the model did not flag an adverse event, flag one (raise-only).
+ */
+export function applyBackstops(t: Triage, inquiry: string): { triage: Triage; raised?: string } {
+  if (t.adverse_event.present) return { triage: t };
+  const hit = inquiry.match(AE_TERMS)?.[0];
+  if (!hit) return { triage: t };
+  return {
+    raised: `"${hit}"`,
+    triage: {
+      ...t,
+      adverse_event: {
+        ...t.adverse_event,
+        present: true,
+        event: t.adverse_event.event || "possible adverse event (flagged by keyword check; needs follow-up)",
+        suspect_drugs: t.adverse_event.suspect_drugs.length ? t.adverse_event.suspect_drugs : t.drugs,
+      },
+    },
+  };
+}
 
 /** Triage on its own (also used by the eval harness). Expects already-redacted text. */
 export function classifyInquiry(llm: Llm, inquiry: string) {
@@ -129,7 +151,15 @@ export function buildGraph(deps: GraphDeps, checkpointer = new MemorySaver()) {
 
   async function triage(s: CaseState) {
     const { value, tokens } = await classifyInquiry(deps.llm, s.inquiry);
-    return { triage: value, tokens, audit: [log("triaged", `${value.category}, requester ${value.requester}`)] };
+    const { triage: checked, raised } = applyBackstops(value, s.inquiry);
+    return {
+      triage: checked,
+      tokens,
+      audit: [
+        log("triaged", `${checked.category}, requester ${checked.requester}`),
+        ...(raised ? [log("adverse event raised by keyword check", raised)] : []),
+      ],
+    };
   }
 
   async function aeIntake(s: CaseState) {
@@ -224,8 +254,10 @@ export function buildGraph(deps: GraphDeps, checkpointer = new MemorySaver()) {
       system: `You write the body of a Medical Information response letter.
 Use ONLY the evidence provided and cite it inline as [E1], [E2]. Every paragraph with facts needs a citation.
 Be balanced and factual: state what the label says, including warnings. Do not give individual treatment advice
-(no "you should take/stop"); point to the treating clinician instead. If the evidence does not answer the question,
-say so plainly. No greeting, no sign-off, no disclaimers, no URLs: code adds those. Plain Markdown, no LaTeX.
+(no "you should take/stop"), and do not write any "consult your clinician" paragraph: code adds that line.
+If the evidence does not answer the question, say so plainly. Answer only the question asked: leave out label
+content that does not bear on it (for example pregnancy or contraception when the question is about a rash).
+No greeting, no sign-off, no disclaimers, no URLs: code adds those. Plain Markdown, no LaTeX.
 ${audience}`,
       contents: [
         {

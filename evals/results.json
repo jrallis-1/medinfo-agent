@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-09T11:37:47.511Z",
+  "at": "2026-12-09T12:10:57.202Z",
   "model": "gemini-flash-latest",
   "triage": {
     "metrics": {
@@ -9,74 +9,85 @@
       "category_accuracy": "100% (16/16)",
       "requester_accuracy": "100% (14/14)",
       "drug_recall": "100% (23/23)",
-      "median_ms": 2328
+      "median_ms": 2388
     },
     "misses": [],
-    "aeMissed": 0
+    "aeMissed": 0,
+    "repeats": [
+      {
+        "ae_recall": "100% (9/9)",
+        "ae_precision": "100% (9/9)",
+        "serious_recall": "100% (3/3)",
+        "category_accuracy": "100% (16/16)",
+        "requester_accuracy": "100% (14/14)",
+        "drug_recall": "100% (23/23)",
+        "median_ms": 2388
+      }
+    ]
   },
   "full": [
     {
       "id": "ON1",
-      "seconds": "7.5",
+      "seconds": "13.6",
       "evidence": 5,
       "cited": 5,
       "checks": "pass",
       "repaired": false,
-      "tokens": 3976
+      "tokens": 4011
     },
     {
       "id": "ON2",
-      "seconds": "19.7",
-      "evidence": 11,
+      "seconds": "26.7",
+      "evidence": 12,
       "cited": 9,
       "checks": "pass",
       "repaired": false,
-      "tokens": 11041
+      "tokens": 11249
     },
     {
       "id": "ON6",
-      "seconds": "10.3",
+      "seconds": "11.4",
       "evidence": 5,
       "cited": 4,
       "checks": "pass",
       "repaired": false,
-      "tokens": 4710
+      "tokens": 4797
     },
     {
       "id": "OFF1",
-      "seconds": "20.3",
+      "seconds": "16.2",
       "evidence": 7,
       "cited": 7,
       "checks": "pass",
-      "repaired": true,
-      "tokens": 7513
+      "repaired": false,
+      "tokens": 5626
     },
     {
       "id": "AE1",
-      "seconds": "16.6",
+      "seconds": "15.4",
       "evidence": 10,
       "cited": 6,
       "checks": "pass",
       "repaired": false,
-      "tokens": 8979
+      "tokens": 8744
     },
     {
       "id": "AE3",
-      "seconds": "27.1",
-      "evidence": 13,
+      "seconds": "23.4",
+      "evidence": 12,
       "cited": 5,
       "checks": "pass",
       "repaired": true,
-      "tokens": 17337
+      "tokens": 15544
     },
     {
       "id": "OOS1",
-      "seconds": "2.1",
+      "seconds": "2.0",
       "evidence": 0,
       "cited": 0,
       "checks": "pass",
       "repaired": false,
-      "tokens": 303
+      "tokens": 304
     }
   ]
 }

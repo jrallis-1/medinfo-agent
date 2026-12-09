@@ -6,16 +6,25 @@
  */
 
 export interface Redaction {
-  kind: "email" | "phone" | "date_of_birth" | "id_number";
+  kind: "email" | "phone" | "date_of_birth" | "id_number" | "name";
   count: number;
 }
 
+const MONTH = "(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\\.?";
+// a date after "DOB / date of birth / born (on|in)": 12/03/1961, 1961-03-12, 3 March 1961, March 3, 1961, March 1961, 1961
+const DATE = `(?:\\d{1,2}[/.\\-]\\d{1,2}[/.\\-]\\d{2,4}|\\d{4}-\\d{1,2}-\\d{1,2}|\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH},?\\s+\\d{4}|${MONTH}\\s+\\d{1,2}(?:st|nd|rd|th)?,?\\s+\\d{4}|${MONTH}\\s+\\d{4}|\\d{4})`;
+
 const PATTERNS: [Redaction["kind"], RegExp][] = [
   ["email", /[\w.+-]+@[\w-]+\.[\w.-]+/g],
-  ["date_of_birth", /\b(?:DOB|date of birth|born)[:\s]+\S+(?:\s\d{4})?/gi],
+  ["date_of_birth", new RegExp(`\\b(?:DOB|d\\.o\\.b\\.?|date of birth|born)(?:\\s+(?:on|in))?[:\\s]+${DATE}`, "gi")],
   // not preceded by a letter or digit, so trial ids like NCT04280705 survive
   ["phone", /(?<![\w+])(?:\+\d{1,3}[\s-]?)?(?:\(?\d{2,4}\)?[\s-]?)\d{3}[\s-]?\d{3,4}\b/g],
   ["id_number", /\b(?:MRN|patient id|SSN|AMKA)[:#\s]*[\w-]{4,}/gi],
+  // names are hard to find reliably; these cover the explicit forms (titles, "my name is", sign-offs)
+  [
+    "name",
+    /\b(?:(?:Mr|Mrs|Ms|Miss|Dr|Prof)\.?\s+[A-Z][a-z]+(?:[\s-][A-Z][a-z]+)?|(?<=\b[Mm]y name is\s+)[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?|(?<=\b(?:[Rr]egards|[Tt]hanks|[Ss]incerely),?\s*\n\s*)[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)/g,
+  ],
 ];
 
 export function redact(text: string): { text: string; redactions: Redaction[] } {
@@ -54,8 +63,16 @@ export interface AeCase {
 }
 
 /** Words that make a report serious regardless of what the model said. */
-const SERIOUS_TERMS =
-  /\b(died|death|fatal|life[- ]threatening|hospitali[sz]ed|admitted|ICU|intensive care|disabilit|birth defect|congenital)\b/i;
+export const SERIOUS_TERMS =
+  /\b(died|death|dead|fatal|life[- ]threatening|hospitali[sz](?:ed|ation)|hospital|admitted|emergency room|ER visit|A&E|ICU|intensive care|disab(?:led|ility)|birth defect|congenital|anaphyla\w*|seizures?|unconscious|hard to wake)\b/i;
+
+/**
+ * Raise-only backstop for adverse-event detection: phrases where a person describes something
+ * that happened after taking a medicine. Code never clears a model's "present"; it can only
+ * add one, with an audit line, because a missed report costs far more than a false alarm.
+ */
+export const AE_TERMS =
+  /\b(since (?:i|she|he|they|we|my \w+) (?:started|began|switched|have been taking)|since starting|after (?:starting|taking|switching)|(?:has|have|had) developed|developed (?:a|an|severe|bad)|reaction to|allergic reaction|overdose|took (?:twice|double|too many|an extra)|(?:became|got) pregnant (?:while|on)|admitted to hospital|hospitali[sz](?:ed|ation)|(?:stopped|isn't|is not|not) working)\b/i;
 
 export function aeCase(x: AeExtraction, inquiry: string, now = new Date()): AeCase {
   const criteria = [
@@ -85,6 +102,16 @@ export function aeCase(x: AeExtraction, inquiry: string, now = new Date()): AeCa
 
 // ---------------------------------------------------------------------------------------------
 
+export const URL_RE = /\bhttps?:\/\/|\bwww\.[a-z0-9-]+\./i;
+/** Individual treatment advice: the letter states what the label says; the clinician decides. */
+export const ADVICE_RE =
+  /\b(I (?:would )?recommend|we recommend|you should (?:take|stop|start|increase|decrease|double|switch)|(?:stop|start|keep) taking|(?:increase|decrease|double|halve) (?:your|the) dose|it is safe for you|you can safely)\b/i;
+
+/** Text from the model that is quoted into the letter (e.g. the restated question) gets the same checks. */
+export function safeToQuote(text: string): boolean {
+  return !URL_RE.test(text) && !ADVICE_RE.test(text) && text.length <= 300;
+}
+
 export interface Verification {
   ok: boolean;
   problems: string[];
@@ -111,8 +138,8 @@ export function verifyDraft(draft: string, evidenceIds: Set<string>): Verificati
       `${uncited.length} substantive paragraph(s) without a citation, starting: "${uncited[0]!.slice(0, 70)}…"`,
     );
   }
-  if (/https?:\/\//.test(draft)) problems.push("Contains a URL; links are added by code from the evidence list.");
-  if (/\b(I recommend|you should take|you should stop|stop taking)\b/i.test(draft)) {
+  if (URL_RE.test(draft)) problems.push("Contains a URL; links are added by code from the evidence list.");
+  if (ADVICE_RE.test(draft)) {
     problems.push("Gives individual treatment advice; medical information must stay factual.");
   }
   return { ok: problems.length === 0, problems, cited: [...cited].filter((id) => evidenceIds.has(id)) };
